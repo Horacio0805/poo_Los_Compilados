@@ -1,4 +1,3 @@
-
 #ifndef SENSOR_RFID_H
 #define SENSOR_RFID_H
 
@@ -14,12 +13,18 @@ private:
     MFRC522 lector;
     String uid_detectado;
     String uid_autorizado;
+    bool tarjetaPendiente = false;
+    unsigned long ultimoSondeo = 0;
+    bool leer_uid();
 
 public:
 
     SensorRFID(String uidAutorizado);
 
     bool conectar() override;
+    void sondear() override;
+    bool consumirTarjeta();
+    const String& ultimoUID() const { return uid_detectado; }
 
     String leer_tarjeta();
 

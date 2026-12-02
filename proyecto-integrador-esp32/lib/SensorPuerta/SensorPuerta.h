@@ -1,4 +1,3 @@
-
 #ifndef SENSOR_PUERTA_H
 #define SENSOR_PUERTA_H
 
@@ -17,6 +16,7 @@ public:
     SensorPuerta(int pin);
 
     bool conectar() override;
+    void sondear() override { esta_abierta(); }
 
     bool esta_abierta();
 

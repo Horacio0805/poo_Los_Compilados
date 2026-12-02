@@ -1,16 +1,13 @@
-
 #include "SensorRFID.h"
 
-// Pines del lector RFID
-#define RFID_SS  5
-#define RFID_RST 22
+#include <ConfigHardware.h>
 
 SensorRFID::SensorRFID(String uidAutorizado)
     : SensorBase("RFID01", "Entrada principal"),
       lector(RFID_SS, RFID_RST),
       uid_autorizado(uidAutorizado) {
 
-    uid_detectado = "";
+    uid_detectado.reserve(30);
 
 }
 
@@ -22,40 +19,39 @@ bool SensorRFID::conectar() {
 
 }
 
-String SensorRFID::leer_tarjeta() {
-
-    if (!lector.PICC_IsNewCardPresent()) {
-        return "";
+bool SensorRFID::leer_uid() {
+    if (!lector.PICC_IsNewCardPresent() || !lector.PICC_ReadCardSerial()) return false;
+    char texto[30] = {};
+    const char hex[] = "0123456789ABCDEF";
+    size_t pos = 0;
+    for (byte i = 0; i < lector.uid.size && i < 10; ++i) {
+        if (i) texto[pos++] = ' ';
+        byte b = lector.uid.uidByte[i];
+        texto[pos++] = hex[b >> 4];
+        texto[pos++] = hex[b & 15];
     }
-
-    if (!lector.PICC_ReadCardSerial()) {
-        return "";
-    }
-
-    uid_detectado = "";
-
-    for (byte i = 0; i < lector.uid.size; i++) {
-
-        if (i > 0) {
-            uid_detectado += " ";
-        }
-
-        if (lector.uid.uidByte[i] < 0x10) {
-            uid_detectado += "0";
-        }
-
-        uid_detectado += String(
-            lector.uid.uidByte[i], HEX
-        );
-    }
-
-    uid_detectado.toUpperCase();
-
+    texto[pos] = '\0';
+    uid_detectado = texto;
     lector.PICC_HaltA();
     lector.PCD_StopCrypto1();
+    return true;
+}
 
-    return uid_detectado;
+String SensorRFID::leer_tarjeta() {
+    return leer_uid() ? uid_detectado : String();
+}
 
+void SensorRFID::sondear() {
+    unsigned long ahora = millis();
+    if (ahora - ultimoSondeo < INTERVALO_RFID || tarjetaPendiente) return;
+    ultimoSondeo = ahora;
+    tarjetaPendiente = leer_uid();
+}
+
+bool SensorRFID::consumirTarjeta() {
+    bool hay = tarjetaPendiente;
+    tarjetaPendiente = false;
+    return hay;
 }
 
 String SensorRFID::leer_sensor() {

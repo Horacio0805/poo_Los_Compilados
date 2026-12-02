@@ -1,4 +1,3 @@
-
 #ifndef NODO_IOT_H
 #define NODO_IOT_H
 
@@ -18,6 +17,7 @@ public:
     NodoIoT(String id, String direccion, String lugar);
 
     virtual bool conectar();
+    virtual void sondear() {} // Los nodos especializados pueden actualizar su lectura.
 
     virtual void enviar_telemetria();
 
