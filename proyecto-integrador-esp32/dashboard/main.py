@@ -9,6 +9,7 @@ from tkinter.scrolledtext import ScrolledText
 
 import serial
 from serial.tools import list_ports
+from estadisticas import VentanaEstadisticas
 
 BAUDIOS = 115200
 CAMPOS = ('puerta', 'cerradura', 'alarma', 'intrusion', 'acceso',
@@ -165,6 +166,11 @@ class DashboardHMI:
         tk.Label(superior, text='BITÁCORA DE EVENTOS', bg=self.PANEL, fg=self.ORO,
                  font=('Segoe UI', 11, 'bold')).pack(side='left')
         ttk.Button(superior, text='Exportar CSV', command=self.exportar).pack(side='right')
+        ttk.Button(
+            superior,
+            text='Estadisticas',
+            command=lambda: VentanaEstadisticas(self)
+        ).pack(side='right', padx=8)
         self.log = ScrolledText(bitacora, height=8, bg='#0a0f15', fg=self.TEXTO,
                                 insertbackground=self.TEXTO, font=('Consolas', 10), state='disabled')
         self.log.pack(fill='both', expand=True, pady=(8, 0))
