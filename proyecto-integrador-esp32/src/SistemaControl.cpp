@@ -1,6 +1,14 @@
 #include "SistemaControl.h"
+#include "MonitorWiFi.h"
 #include <SPI.h>
 #include <cstring>
+
+namespace {
+void registrarEvento(const char* texto) {
+    Serial.println(texto);
+    MonitorWiFi::evento(texto);
+}
+}
 
 void SistemaControl::iniciarPitidosAutorizacion() {
 
@@ -72,8 +80,8 @@ void SistemaControl::bloquearAcceso() {
     cierrePendiente = false;
 
     Serial.println("==========================");
-    Serial.println("PUERTA BLOQUEADA");
-    Serial.println("Servo enviado a 0 grados");
+    registrarEvento("PUERTA BLOQUEADA");
+    if (servoConectado) Serial.printf("Servo enviado a %d grados\n", cerradura.getAngulo());
     Serial.println("==========================");
 }
 
@@ -85,9 +93,7 @@ void SistemaControl::autorizarAcceso() {
 
     if (alarmaIntrusionActiva) {
 
-        Serial.println(
-            "Alarma activa: acceso temporalmente bloqueado"
-        );
+        registrarEvento("Alarma activa: acceso temporalmente bloqueado");
 
         return;
     }
@@ -110,15 +116,15 @@ void SistemaControl::autorizarAcceso() {
     iniciarPitidosAutorizacion();
 
     Serial.println("==========================");
-    Serial.println("ACCESO AUTORIZADO");
-    Serial.println("Servo enviado a 90 grados");
+    registrarEvento("ACCESO AUTORIZADO");
+    Serial.printf("Servo enviado a %d grados\n", cerradura.getAngulo());
     Serial.println("LED VERDE ENCENDIDO");
     Serial.println("==========================");
 }
 
 void SistemaControl::denegarAcceso() {
 
-    Serial.println("ACCESO DENEGADO");
+    registrarEvento("ACCESO DENEGADO");
     Serial.println("Tarjeta no autorizada");
 
     if (!alarmaIntrusionActiva && !pitidosActivos) {
@@ -132,8 +138,9 @@ void SistemaControl::revisarTarjeta() {
     if (!rfid.consumirTarjeta()) return;
     const String& uid = rfid.ultimoUID();
 
-    Serial.print("Tarjeta detectada: ");
-    Serial.println(uid);
+    char eventoTarjeta[80];
+    snprintf(eventoTarjeta, sizeof(eventoTarjeta), "Tarjeta detectada: %s", uid.c_str());
+    registrarEvento(eventoTarjeta);
 
     if (rfid.validar_uid(uid)) {
 
@@ -163,7 +170,7 @@ void SistemaControl::detectarIntrusion(bool puertaAbierta) {
         salidaAlarma->activar();
 
         Serial.println("==========================");
-        Serial.println("ALERTA DE SEGURIDAD");
+        registrarEvento("ALERTA DE SEGURIDAD");
         Serial.println("PUERTA ABIERTA SIN RFID");
         Serial.println("BUZZER ACTIVADO: 10 SEG");
         Serial.println("LED ROJO PARPADEANDO");
@@ -179,7 +186,7 @@ void SistemaControl::detectarIntrusion(bool puertaAbierta) {
         alarmaIntrusionActiva = false;
 
         Serial.println("==========================");
-        Serial.println("ALARMA FINALIZADA");
+        registrarEvento("ALARMA FINALIZADA");
         Serial.println("Buzzer apagado");
         Serial.println("==========================");
     }
@@ -203,9 +210,9 @@ void SistemaControl::supervisarPuerta(bool puertaAbierta) {
         inicioPuertaAbierta = ahora;
 
         Serial.println("==========================");
-        Serial.println("PUERTA ABIERTA");
+        registrarEvento("PUERTA ABIERTA");
         Serial.println("Acceso autorizado");
-        Serial.println("Servo permanece a 90 grados");
+        Serial.printf("Servo permanece a %d grados\n", cerradura.getAngulo());
         Serial.println("==========================");
     }
 
@@ -218,7 +225,7 @@ void SistemaControl::supervisarPuerta(bool puertaAbierta) {
         inicioEsperaCierre = ahora;
 
         Serial.println("==========================");
-        Serial.println("PUERTA CERRADA");
+        registrarEvento("PUERTA CERRADA");
         Serial.println("Esperando 1 segundo");
         Serial.println("==========================");
     }
@@ -227,9 +234,7 @@ void SistemaControl::supervisarPuerta(bool puertaAbierta) {
 
         cierrePendiente = false;
 
-        Serial.println(
-            "Puerta reabierta: cierre cancelado"
-        );
+        registrarEvento("Puerta reabierta: cierre cancelado");
     }
 
     if (cierrePendiente &&
@@ -243,7 +248,7 @@ void SistemaControl::supervisarPuerta(bool puertaAbierta) {
     if (!puertaFueAbierta &&
         ahora - inicioAcceso >= TIEMPO_ACCESO) {
 
-        Serial.println("Tiempo de acceso agotado");
+        registrarEvento("Tiempo de acceso agotado");
 
         bloquearAcceso();
         return;
@@ -255,9 +260,7 @@ void SistemaControl::supervisarPuerta(bool puertaAbierta) {
         ahora - inicioPuertaAbierta >=
         TIEMPO_MAX_ABIERTO) {
 
-        Serial.println(
-            "ALERTA: PUERTA ABIERTA MAS DE 15 SEG"
-        );
+        registrarEvento("ALERTA: PUERTA ABIERTA MAS DE 15 SEG");
 
         if (!alarmaIntrusionActiva && !pitidosActivos) {
 
@@ -345,7 +348,7 @@ void SistemaControl::iniciar() {
     Serial.println("LED verde: GPIO 32");
     Serial.println("Retardo de cierre: 1 segundo");
     Serial.println("Alarma de intrusion: 10 segundos");
-    Serial.println("Sistema listo");
+    registrarEvento("Sistema listo");
     Serial.println("==========================");
 }
 
@@ -364,6 +367,8 @@ void SistemaControl::actualizar() {
 
     actualizarIndicadores();
     recibirComandos();
+    char ordenWiFi[48];
+    if (MonitorWiFi::recibir(ordenWiFi)) procesarComando(ordenWiFi);
     if (millis() - ultimaTelemetria >= INTERVALO_HMI) {
         ultimaTelemetria = millis();
         enviarEstado();
@@ -372,33 +377,37 @@ void SistemaControl::actualizar() {
 
 
 void SistemaControl::enviarEstado() {
-    Serial.printf("ESTADO|puerta=%d|cerradura=%d|alarma=%d|intrusion=%d|acceso=%d|servo_ok=%d|angulo=%d|verde=%d|rojo=%d|heap=%lu\n",
+    char trama[256];
+    snprintf(trama, sizeof(trama), "ESTADO|puerta=%d|cerradura=%d|alarma=%d|intrusion=%d|acceso=%d|servo_ok=%d|angulo=%d|verde=%d|rojo=%d|heap=%lu",
         sensorPuerta.getEstadoPuerta(), cerradura.getEstado(), alarma.getEstadoAlarma(),
         alarmaIntrusionActiva, accesoActivo, servoConectado, cerradura.getAngulo(),
         digitalRead(LED_VERDE), digitalRead(LED_ROJO), (unsigned long) ESP.getFreeHeap());
+    Serial.println(trama);
+    MonitorWiFi::publicar(trama);
 }
 
-void SistemaControl::procesarComando() {
-    if (!strcmp(comando, "ESTADO")) {
+void SistemaControl::procesarComando(const char* orden) {
+    if (!strcmp(orden, "ESTADO")) {
         enviarEstado();
-    } else if (!strcmp(comando, "NODOS")) {
+    } else if (!strcmp(orden, "NODOS")) {
         for (NodoIoT* nodo : nodos) nodo->enviar_telemetria();
-    } else if (!strcmp(comando, "CERRAR")) {
+        registrarEvento("Nodos: RFID, puerta, cerradura y alarma; consulte estado");
+    } else if (!strcmp(orden, "CERRAR")) {
         if (!servoConectado || sensorPuerta.getEstadoPuerta() || alarmaIntrusionActiva) {
-            Serial.println("EVENTO|Cierre remoto rechazado: revise puerta, servo o alarma");
+            registrarEvento("EVENTO|Cierre remoto rechazado: revise puerta, servo o alarma");
         } else {
             bloquearAcceso();
-            Serial.println("EVENTO|Cierre remoto ejecutado");
+            registrarEvento("EVENTO|Cierre remoto ejecutado");
         }
-    } else if (!strcmp(comando, "ALARMA_PRUEBA")) {
+    } else if (!strcmp(orden, "ALARMA_PRUEBA")) {
         if (alarmaIntrusionActiva || pitidosActivos || alarma.getEstadoAlarma()) {
-            Serial.println("EVENTO|Prueba de buzzer no disponible");
+            registrarEvento("EVENTO|Prueba de buzzer no disponible");
         } else {
             alarma.emitir_alerta();
-            Serial.println("EVENTO|Prueba remota de buzzer (500 ms)");
+            registrarEvento("EVENTO|Prueba remota de buzzer (500 ms)");
         }
     } else {
-        Serial.println("EVENTO|Comando no reconocido");
+        registrarEvento("EVENTO|Comando no reconocido");
     }
 }
 
@@ -410,7 +419,7 @@ void SistemaControl::recibirComandos() {
         if (c == '\n') {
             if (!descartarComando && longitudComando) {
                 comando[longitudComando] = '\0';
-                procesarComando();
+                procesarComando(comando);
             }
             longitudComando = 0;
             descartarComando = false;

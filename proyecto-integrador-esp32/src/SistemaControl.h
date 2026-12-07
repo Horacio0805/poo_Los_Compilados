@@ -40,7 +40,7 @@ private:
     void actualizarAlarmas();
     void actualizarIndicadores();
     void recibirComandos();
-    void procesarComando();
+    void procesarComando(const char* orden);
     void enviarEstado();
 public:
     void iniciar();
