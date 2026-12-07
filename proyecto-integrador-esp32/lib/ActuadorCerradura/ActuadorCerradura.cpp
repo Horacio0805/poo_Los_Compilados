@@ -4,8 +4,8 @@
 ActuadorCerradura::ActuadorCerradura(int pin)
     : ActuadorBase("SERVO01", "Cerradura"),
       pin_servo(pin),
-      angulo_abierto(90),
-      angulo_cerrado(0) {
+      angulo_abierto(0),
+      angulo_cerrado(90) {
 }
 
 bool ActuadorCerradura::conectar() {
