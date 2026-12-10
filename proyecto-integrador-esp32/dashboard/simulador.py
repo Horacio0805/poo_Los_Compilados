@@ -47,7 +47,7 @@ class SimuladorHMI(DashboardHMI):
             "intrusion": 0,
             "acceso": 0,
             "servo_ok": 1,
-            "angulo": 0,
+            "angulo": 90,
             "verde": 0,
             "rojo": 1,
             "heap": 250000
@@ -76,7 +76,7 @@ class SimuladorHMI(DashboardHMI):
             "ACCESO AUTORIZADO",
             acceso=1,
             cerradura=1,
-            angulo=90,
+            angulo=0,
             verde=1,
             rojo=0
         )

@@ -2,6 +2,7 @@
 #include "MonitorWiFi.h"
 #include <SPI.h>
 #include <cstring>
+#include <cstdlib>
 
 namespace {
 void registrarEvento(const char* texto) {
@@ -279,6 +280,17 @@ void SistemaControl::actualizarAlarmas() {
     }
 }
 
+void SistemaControl::actualizarLEDVerde(bool encendido) {
+    const int duty = encendido ? (brilloVerde * 255 + 50) / 100 : 0;
+    if (duty == ultimoDutyVerde) return;
+    if (pwmDisponible) {
+        if (!ledcWrite(LED_VERDE, duty)) return;
+    } else {
+        digitalWrite(LED_VERDE, encendido ? HIGH : LOW);
+    }
+    ultimoDutyVerde = duty;
+}
+
 void SistemaControl::actualizarIndicadores() {
 
     unsigned long ahora = millis();
@@ -293,19 +305,19 @@ void SistemaControl::actualizarIndicadores() {
             estadoRojo ? HIGH : LOW
         );
 
-        digitalWrite(LED_VERDE, LOW);
+        actualizarLEDVerde(false);
     }
 
     else if (accesoActivo) {
 
         digitalWrite(LED_ROJO, LOW);
-        digitalWrite(LED_VERDE, HIGH);
+        actualizarLEDVerde(true);
     }
 
     else {
 
         digitalWrite(LED_ROJO, HIGH);
-        digitalWrite(LED_VERDE, LOW);
+        actualizarLEDVerde(false);
     }
 }
 
@@ -325,6 +337,12 @@ void SistemaControl::iniciar() {
         bool ok = nodo->conectar();
         if (nodo == &cerradura) servoConectado = ok;
     }
+
+    // ESP32 clasico, Arduino-ESP32 3.x: canal 14, separado del servo.
+    // Inicializar despues de conectar el servo y mantener salida digital si falla.
+    pwmDisponible = ledcAttachChannel(LED_VERDE, 1000, 8, 14);
+    if (!pwmDisponible) registrarEvento("ERROR: PWM LED verde no disponible");
+    actualizarLEDVerde(false);
 
     sensorPuerta.sondear();
     puertaAbiertaAnterior = false; // Detectar también una puerta abierta al arrancar.
@@ -378,16 +396,35 @@ void SistemaControl::actualizar() {
 
 void SistemaControl::enviarEstado() {
     char trama[256];
-    snprintf(trama, sizeof(trama), "ESTADO|puerta=%d|cerradura=%d|alarma=%d|intrusion=%d|acceso=%d|servo_ok=%d|angulo=%d|verde=%d|rojo=%d|heap=%lu",
+    snprintf(trama, sizeof(trama), "ESTADO|puerta=%d|cerradura=%d|alarma=%d|intrusion=%d|acceso=%d|servo_ok=%d|angulo=%d|verde=%d|rojo=%d|heap=%lu|pwm=%u|pwm_ok=%d",
         sensorPuerta.getEstadoPuerta(), cerradura.getEstado(), alarma.getEstadoAlarma(),
         alarmaIntrusionActiva, accesoActivo, servoConectado, cerradura.getAngulo(),
-        digitalRead(LED_VERDE), digitalRead(LED_ROJO), (unsigned long) ESP.getFreeHeap());
+        ultimoDutyVerde > 0, digitalRead(LED_ROJO), (unsigned long) ESP.getFreeHeap(),
+        (unsigned) brilloVerde, pwmDisponible);
     Serial.println(trama);
     MonitorWiFi::publicar(trama);
 }
 
 void SistemaControl::procesarComando(const char* orden) {
-    if (!strcmp(orden, "ESTADO")) {
+    if (!strncmp(orden, "PWM=", 4)) {
+        const char* valor = orden + 4;
+        // Validar todos los caracteres, sin aceptar sufijos ni signos.
+        if (!*valor || strlen(valor) > 3 || strspn(valor, "0123456789") != strlen(valor)) {
+            registrarEvento("EVENTO|PWM invalido");
+            return;
+        }
+        const long porcentaje = strtol(valor, nullptr, 10);
+        if (!pwmDisponible || porcentaje < 20 || porcentaje > 100) {
+            registrarEvento("EVENTO|PWM rechazado: rango 20-100 o salida no disponible");
+            return;
+        }
+        brilloVerde = (uint8_t) porcentaje;
+        actualizarLEDVerde(accesoActivo && !alarmaIntrusionActiva);
+        char mensaje[80];
+        snprintf(mensaje, sizeof(mensaje), "EVENTO|PWM LED verde configurado: %u%%", (unsigned) brilloVerde);
+        registrarEvento(mensaje);
+        enviarEstado();
+    } else if (!strcmp(orden, "ESTADO")) {
         enviarEstado();
     } else if (!strcmp(orden, "NODOS")) {
         for (NodoIoT* nodo : nodos) nodo->enviar_telemetria();

@@ -28,6 +28,10 @@ def interpretar_estado(linea):
             return None
         if not 0 <= datos['angulo'] <= 180 or datos['heap'] < 0:
             return None
+        if 'pwm' in datos and not 20 <= datos['pwm'] <= 100:
+            return None
+        if 'pwm_ok' in datos and datos['pwm_ok'] not in (0, 1):
+            return None
         return datos
     except (ValueError, TypeError):
         return None
@@ -159,6 +163,23 @@ class DashboardHMI:
         self.leds = tk.Label(controles, text='LED verde: —    LED rojo: —    Servo: —',
                              fg=self.GRIS, bg=self.PANEL)
         self.leds.pack(anchor='w', pady=(8, 0))
+        pwm_fila = tk.Frame(controles, bg=self.PANEL)
+        pwm_fila.pack(fill='x', pady=(4, 0))
+        tk.Label(pwm_fila, text='PWM LED verde (%)', bg=self.PANEL,
+                 fg=self.TEXTO).pack(side='left')
+        self.valor_pwm = tk.IntVar(value=100)
+        self.slider_pwm = tk.Scale(pwm_fila, from_=20, to=100,
+                                  orient='horizontal', resolution=5,
+                                  variable=self.valor_pwm, length=200,
+                                  bg=self.PANEL, fg=self.TEXTO,
+                                  highlightthickness=0, state='disabled')
+        self.slider_pwm.pack(side='left', padx=8)
+        self.boton_pwm = ttk.Button(pwm_fila, text='Aplicar PWM',
+                                    command=self.aplicar_pwm, state='disabled')
+        self.boton_pwm.pack(side='left', padx=8)
+        self.pwm_estado = tk.Label(pwm_fila, text='PWM confirmado: —',
+                                   bg=self.PANEL, fg=self.GRIS)
+        self.pwm_estado.pack(side='left', padx=8)
         bitacora = tk.Frame(r, bg=self.PANEL, padx=12, pady=10)
         bitacora.pack(fill='both', expand=True, padx=22, pady=(6, 16))
         superior = tk.Frame(bitacora, bg=self.PANEL)
@@ -201,6 +222,14 @@ class DashboardHMI:
     def controles_activos(self, activo):
         for boton in self.botones:
             boton.configure(state='normal' if activo else 'disabled')
+        disponible = activo and self.estado.get('pwm_ok') == 1
+        estado = 'normal' if disponible else 'disabled'
+        self.slider_pwm.configure(state=estado)
+        self.boton_pwm.configure(state=estado)
+
+    def aplicar_pwm(self):
+        if self.estado.get('pwm_ok') == 1:
+            self.enviar(f'PWM={self.valor_pwm.get()}')
 
     def conmutar(self):
         if self.conectado:
@@ -243,6 +272,7 @@ class DashboardHMI:
         for label in self.labels.values():
             label.configure(text='—', fg=self.GRIS)
         self.leds.configure(text='LED verde: —    LED rojo: —    Servo: —')
+        self.pwm_estado.configure(text='PWM confirmado: —')
 
     def enviar(self, comando):
         if not self.conectado or self.ultimo_estado is None or time.monotonic() - self.ultimo_estado > 3:
@@ -262,6 +292,8 @@ class DashboardHMI:
         self.estado = d
         self.conexion.configure(text='CONECTADO / EN VIVO', fg=self.VERDE)
         self.controles_activos(True)
+        confirmado = str(d['pwm']) + '%' if d.get('pwm_ok') == 1 and 'pwm' in d else 'No disponible'
+        self.pwm_estado.configure(text='PWM confirmado: ' + confirmado)
         self.pintar('puerta', 'ABIERTA' if d['puerta'] else 'CERRADA', self.ORO if d['puerta'] else self.VERDE)
         self.pintar('cerradura', ('DESBLOQUEADA' if d['cerradura'] else 'BLOQUEADA') if d['servo_ok'] else 'NO DISPONIBLE', self.ORO if d['servo_ok'] else self.ROJO)
         self.pintar('alarma', 'ACTIVO' if d['alarma'] else 'APAGADO', self.ROJO if d['alarma'] else self.VERDE)

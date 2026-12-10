@@ -16,6 +16,10 @@ private:
     ActuadorBase* salidaCerradura = &cerradura;
     ActuadorBase* salidaAlarma = &alarma;
     bool servoConectado = false;
+    bool pwmDisponible = false;
+    uint8_t brilloVerde = 100;
+    int ultimoDutyVerde = -1;
+    void actualizarLEDVerde(bool encendido);
     bool accesoActivo = false, puertaFueAbierta = false;
     bool alertaPuertaEmitida = false, puertaAbiertaAnterior = false;
     bool cierrePendiente = false;

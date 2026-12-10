@@ -75,7 +75,15 @@ void recibirHTTP() {
     }
     String texto = servidor.arg("plain");
     texto.trim();
-    if (texto != "ESTADO" && texto != "NODOS" && texto != "CERRAR" && texto != "ALARMA_PRUEBA") {
+    bool pwmValido = false;
+    if (texto.startsWith("PWM=")) {
+        const char* v = texto.c_str() + 4;
+        if (*v && strlen(v) <= 3 && strspn(v, "0123456789") == strlen(v)) {
+            long porcentaje = strtol(v, nullptr, 10);
+            pwmValido = porcentaje >= 20 && porcentaje <= 100;
+        }
+    }
+    if (texto != "ESTADO" && texto != "NODOS" && texto != "CERRAR" && texto != "ALARMA_PRUEBA" && !pwmValido) {
         servidor.send(400, "text/plain", "Orden no permitida"); return;
     }
     Orden orden = {};
